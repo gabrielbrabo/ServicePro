@@ -1,37 +1,51 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { usePwaInstall } from "../lib/pwa";
 
-// Popup de instalação do app (PWA). Aparece TODA vez que o usuário entra no
-// sistema enquanto o app não estiver instalado. Em Android/Chrome o botão
-// instala direto; em iPhone/sem prompt nativo, manda para /app (passo a passo).
-//
-// Flag de módulo: evita abrir de novo ao navegar entre telas DENTRO da mesma
-// visita. Ela zera a cada carregamento da página, então ao sair e entrar de
-// novo o popup reaparece normalmente.
-let shownThisLoad = false;
-
+// Popup de instalação do app (PWA). Aparece TODA vez que o usuário entra/volta
+// ao sistema enquanto o app não estiver instalado — inclusive quando o celular
+// ou navegador restaura a página da memória (bfcache), em que não há recarga.
+// Nada fica salvo: não existe "dispensar para sempre".
 export function InstallPrompt() {
   const { canInstall, installed, install } = usePwaInstall();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const onApp = location.pathname.startsWith("/app");
+  // guarda o valor mais recente de "pode mostrar?" para os listeners usarem
+  const canShow = useRef(true);
+  canShow.current = !installed && !onApp;
 
   useEffect(() => {
-    if (installed) return; // já instalado → nunca mostra
-    if (shownThisLoad) return; // já mostrou nesta visita → não repete ao navegar
-    if (location.pathname.startsWith("/app")) return; // já é a página de instalar
-    const t = setTimeout(() => {
-      setOpen(true);
-      shownThisLoad = true;
-    }, 1200); // deixa a tela carregar
-    return () => clearTimeout(t);
-  }, [installed, location.pathname]);
+    const show = () => {
+      if (canShow.current) setOpen(true);
+    };
+
+    // 1) ao carregar a tela
+    const t = setTimeout(show, 1200);
+
+    // 2) ao voltar pro app: troca de aba, volta do segundo plano, botão voltar,
+    //    restauração da página da memória (bfcache) etc.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") show();
+    };
+    const onPageShow = () => show();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("focus", show);
+
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("focus", show);
+    };
+  }, []);
 
   if (!open) return null;
 
-  // "Continuar na web": só fecha nesta visita. Ao sair e entrar de novo, volta.
+  // "Continuar na web": fecha agora. Ao sair e voltar, aparece de novo.
   const close = () => setOpen(false);
 
   const onInstall = async () => {
