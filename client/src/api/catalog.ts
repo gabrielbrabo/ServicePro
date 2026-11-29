@@ -17,8 +17,9 @@ export interface ProfessionalDuration {
 
 export interface Service {
   _id: string;
-  establishment: string | { _id: string; name: string };
-  category: string | { _id: string; name: string; icon?: string };
+  // vêm populados do backend (objeto), não o id cru
+  establishment: { _id: string; name: string; city?: string };
+  category: { _id: string; name: string; icon?: string };
   title: string;
   description: string;
   price: number;
@@ -35,7 +36,7 @@ export interface Service {
   kind?: "servico" | "aula";
   classMode?: "individual" | "turma";
   capacity?: number;
-  billing?: "por_sessao" | "mensal";
+  billing?: "por_sessao" | "mensal" | "diaria";
   monthlyPrice?: number;
   homeBaseFee?: number | null;
   homeFeePerKm?: number | null;
@@ -54,6 +55,10 @@ export const catalogApi = {
         params: { establishment: establishmentId },
       })
       .then((r) => r.data),
+
+  // um serviço pelo id
+  getService: (id: string) =>
+    api.get<Service>(`/services/${id}`).then((r) => r.data),
 
   // cria um serviço
   createService: (payload: Record<string, unknown>) =>
