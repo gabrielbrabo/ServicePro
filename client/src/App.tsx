@@ -34,6 +34,7 @@ import { AffiliateRegisterPage } from "./pages/AffiliateRegisterPage";
 import { AffiliateLoginPage } from "./pages/AffiliateLoginPage";
 import { AffiliateDashboardPage } from "./pages/AffiliateDashboardPage";
 import { AppInstallPage } from "./pages/AppInstallPage";
+import { CinemaPage } from "./pages/CinemaPage";
 
 // Para onde mandar um usuario logado: se tem estabelecimento (dono OU
 // funcionario) vai para o painel; senao (cliente) vai para a busca.
@@ -113,6 +114,9 @@ export default function App() {
               <Route path="/painel" element={<P><ProviderDashboard /></P>} />
               <Route path="/agendamentos" element={<P><BookingsPage /></P>} />
               <Route path="/perfil" element={<P><ProfilePage /></P>} />
+              {/* Cinema (streaming) — PUBLICO: ve o catalogo sem login; conta
+                  so e exigida ao assinar */}
+              <Route path="/cinema" element={<CinemaPage />} />
               {/* ferramenta interna (so ADMIN_EMAILS) */}
               <Route path="/admin" element={<P><AdminCouponsPage /></P>} />
               <Route path="/estabelecimento/:id/editar" element={<P><EstablishmentEditPage /></P>} />

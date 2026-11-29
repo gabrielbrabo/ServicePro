@@ -42,6 +42,9 @@ export interface Establishment {
   coverPhotos?: string[];
   members: Member[];
   active: boolean;
+  // estabelecimento de demonstração (criado pelo seed de exemplos) — o card
+  // e a página exibem um selo discreto "Demonstração"
+  isDemo?: boolean;
   cashAutoEntry?: boolean;
   homeService?: HomeService; // atendimento a domicilio (padrao do estab.)
   // nota agregada (sistema de avaliacao). Vem no proprio doc do estabelecimento.

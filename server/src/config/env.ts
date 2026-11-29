@@ -65,6 +65,15 @@ export const env = {
         process.env.ASAAS_BASE_URL || "https://api-sandbox.asaas.com/v3",
     },
   },
+
+  // Streaming (revenda do catalogo Lumigo dentro do ServicePro) — produto a
+  // parte do agendamento, sem comissao para estabelecimentos. lumigoUrl vazio =
+  // aba desligada. priceCents = preco mensal da assinatura B2C do cliente.
+  // Pressupoe contrato de revenda/redistribuicao do conteudo.
+  streaming: {
+    lumigoUrl: process.env.LUMIGO_URL || "",
+    priceCents: Number(process.env.STREAMING_PRICE_CENTS) || 1990,
+  },
 };
 
 // true quando ha token do Clicksign configurado (habilita a assinatura)
@@ -75,4 +84,9 @@ export function signingConfigured(): boolean {
 // true quando ha um gateway de pagamento configurado (senao roda em no-op/dev)
 export function paymentsConfigured(): boolean {
   return !!env.payments.provider;
+}
+
+// true quando a aba de streaming esta configurada (ha URL do catalogo Lumigo)
+export function streamingConfigured(): boolean {
+  return !!env.streaming.lumigoUrl;
 }

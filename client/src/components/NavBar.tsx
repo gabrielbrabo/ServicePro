@@ -13,6 +13,9 @@ import { isStandalone } from "../lib/pwa";
 const links = [
   { to: "/buscar", label: "Explorar" },
   { to: "/agendamentos", label: "Agendamentos" },
+  // Cinema oculto no menu por enquanto — a rota /cinema continua ativa; para
+  // reexibir, descomente a linha abaixo.
+  // { to: "/cinema", label: "Cinema" },
   { to: "/painel", label: "Painel Pro" },
 ];
 

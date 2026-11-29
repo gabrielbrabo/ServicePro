@@ -1,22 +1,15 @@
 import { api } from "../lib/api";
 
+// Categorias de negócio (barbearia, salão, etc.)
 export interface Category {
   _id: string;
   name: string;
   slug: string;
   icon?: string;
-  // area a que a categoria pertence (para filtrar no cadastro por area)
-  segment?: "geral" | "beleza" | "saude";
+  segment?: string;
 }
 
-export interface ServiceEstablishment {
-  _id: string;
-  name: string;
-  city?: string;
-  phone?: string;
-  address?: string;
-}
-
+// duração do serviço por profissional (override)
 export interface ProfessionalDuration {
   professional: string;
   durationMinutes: number;
@@ -24,100 +17,53 @@ export interface ProfessionalDuration {
 
 export interface Service {
   _id: string;
-  establishment: ServiceEstablishment;
-  category: Category;
+  establishment: string | { _id: string; name: string };
+  category: string | { _id: string; name: string; icon?: string };
   title: string;
   description: string;
   price: number;
-  durationMinutes: number; // duracao TOTAL (inclui a pausa de processamento)
-  bufferMinutes?: number; // folga apos o atendimento
-  processingGapAfter?: number; // min de trabalho ate a pausa (0 = sem pausa)
-  processingGapMinutes?: number; // duracao da pausa (prof. fica livre)
-  depositType?: "none" | "percent" | "fixed"; // sinal exigido ao agendar
-  depositValue?: number; // % (percent) ou R$ (fixed)
-  kind?: "servico" | "aula"; // avulso ou aula recorrente
-  classMode?: "individual" | "turma"; // aula 1:1 ou turma (vagas)
-  capacity?: number; // vagas por horario quando turma
-  billing?: "por_sessao" | "diaria" | "mensal"; // cobranca por sessao ou mensal
-  monthlyPrice?: number; // valor mensal quando billing = "mensal"
-  serviceMode?: "local" | "domicilio" | "ambos"; // modalidade de atendimento
-  homeBaseFee?: number | null; // override da taxa fixa (null = padrao do estab.)
-  homeFeePerKm?: number | null; // override da taxa por km (null = padrao)
-  professionalDurations?: ProfessionalDuration[]; // override de duracao por prof.
+  durationMinutes: number;
   photos: string[];
-  professionals?: string[]; // ids de quem faz; vazio/ausente = todos
+  professionals?: string[];
+  professionalDurations?: ProfessionalDuration[];
+  bufferMinutes?: number;
+  processingGapAfter?: number;
+  processingGapMinutes?: number;
+  depositType?: "none" | "percent" | "fixed";
+  depositValue?: number;
+  serviceMode?: "local" | "domicilio" | "ambos";
+  kind?: "servico" | "aula";
+  classMode?: "individual" | "turma";
+  capacity?: number;
+  billing?: "por_sessao" | "mensal";
+  monthlyPrice?: number;
+  homeBaseFee?: number | null;
+  homeFeePerKm?: number | null;
   active: boolean;
 }
 
 export const catalogApi = {
-  categories: () => api.get<Category[]>("/categories").then((r) => r.data),
+  // categorias (público)
+  categories: () =>
+    api.get<Category[]>("/categories").then((r) => r.data),
 
-  // busca publica de servicos; aceita filtros
-  listServices: (params?: {
-    establishment?: string;
-    category?: string;
-    q?: string;
-  }) => api.get<Service[]>("/services", { params }).then((r) => r.data),
-
-  getService: (id: string) =>
-    api.get<Service>(`/services/${id}`).then((r) => r.data),
-
-  // servicos de um estabelecimento
+  // serviços de um estabelecimento
   byEstablishment: (establishmentId: string) =>
     api
-      .get<Service[]>("/services", { params: { establishment: establishmentId } })
+      .get<Service[]>("/services", {
+        params: { establishment: establishmentId },
+      })
       .then((r) => r.data),
 
-  createService: (data: {
-    establishment: string;
-    title: string;
-    description: string;
-    price: number;
-    durationMinutes: number;
-    category: string;
-    professionals?: string[];
-    bufferMinutes?: number;
-    processingGapAfter?: number;
-    processingGapMinutes?: number;
-    depositType?: "none" | "percent" | "fixed";
-    depositValue?: number;
-    kind?: "servico" | "aula";
-    classMode?: "individual" | "turma";
-    capacity?: number;
-    billing?: "por_sessao" | "diaria" | "mensal";
-    monthlyPrice?: number;
-    serviceMode?: "local" | "domicilio" | "ambos";
-    homeBaseFee?: number | null;
-    homeFeePerKm?: number | null;
-    professionalDurations?: ProfessionalDuration[];
-  }) => api.post<Service>("/services", data).then((r) => r.data),
+  // cria um serviço
+  createService: (payload: Record<string, unknown>) =>
+    api.post<Service>("/services", payload).then((r) => r.data),
 
-  updateService: (
-    id: string,
-    data: Partial<{
-      title: string;
-      description: string;
-      price: number;
-      durationMinutes: number;
-      category: string;
-      professionals: string[];
-      bufferMinutes: number;
-      processingGapAfter: number;
-      processingGapMinutes: number;
-      depositType: "none" | "percent" | "fixed";
-      depositValue: number;
-      kind: "servico" | "aula";
-      classMode: "individual" | "turma";
-      capacity: number;
-      billing: "por_sessao" | "diaria" | "mensal";
-      monthlyPrice: number;
-      serviceMode: "local" | "domicilio" | "ambos";
-      homeBaseFee: number | null;
-      homeFeePerKm: number | null;
-      professionalDurations: ProfessionalDuration[];
-    }>
-  ) => api.put<Service>(`/services/${id}`, data).then((r) => r.data),
+  // atualiza um serviço
+  updateService: (id: string, payload: Record<string, unknown>) =>
+    api.put<Service>(`/services/${id}`, payload).then((r) => r.data),
 
+  // remove um serviço
   deleteService: (id: string) =>
     api.delete(`/services/${id}`).then((r) => r.data),
 };

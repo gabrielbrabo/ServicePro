@@ -52,6 +52,9 @@ export interface IEstablishment extends Document {
   members: IMember[];
   professionals: Types.DocumentArray<IProfessionalDoc>;
   active: boolean;
+  // dados de DEMONSTRACAO (seed de exemplos). true = o front exibe um selo
+  // discreto "Demonstracao" no card/pagina. Default false (estabelecimento real).
+  isDemo: boolean;
   cashAutoEntry: boolean; // lanca entrada no caixa ao concluir servico
   // atendimento a domicilio (padrao do estabelecimento; cada servico pode
   // sobrescrever a taxa). enabled=false => nenhum servico atende a domicilio,
@@ -158,6 +161,9 @@ const establishmentSchema = new Schema<IEstablishment>(
     members: { type: [memberSchema], default: [] },
     professionals: { type: [professionalSchema], default: [] },
     active: { type: Boolean, default: true },
+    // estabelecimento de demonstracao (criado pelo seed de exemplos).
+    // Front exibe um selo discreto "Demonstracao". Default false = real.
+    isDemo: { type: Boolean, default: false, index: true },
     cashAutoEntry: { type: Boolean, default: true },
     // atendimento a domicilio (padrao do estabelecimento)
     homeService: {

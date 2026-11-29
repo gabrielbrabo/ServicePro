@@ -63,6 +63,7 @@ import subscriptionRoutes, {
 import affiliateRoutes from "./routes/affiliateRoutes";
 import couponRoutes from "./routes/couponRoutes";
 import adminRoutes from "./routes/adminRoutes";
+import streamingRoutes from "./routes/streamingRoutes";
 import { Affiliate as AffiliateDiag } from "./models/Affiliate";
 import { Subscription as SubscriptionDiag } from "./models/Subscription";
 
@@ -150,6 +151,10 @@ export const createApp = (): Application => {
   app.use("/api/affiliates", affiliateRoutes);
   app.use("/api/coupons", couponRoutes);
   app.use("/api/admin", adminRoutes);
+
+  // Streaming (revenda do catalogo dentro do ServicePro): assinatura B2C do
+  // cliente final. Produto a parte do agendamento.
+  app.use("/api/streaming", streamingRoutes);
 
   // DIAGNOSTICO TEMPORARIO (dev): lista afiliados + quantos indicados cada um
   // tem, pra achar codigos duplicados/dados de teste baguncados. REMOVER depois.
