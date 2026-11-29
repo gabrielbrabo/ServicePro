@@ -16,18 +16,26 @@ let installedNow = false;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeinstallprompt", (e) => {
-    // impede o mini-aviso automatico de "sumir" o evento: guardamos para o botao
-    e.preventDefault();
-    deferred = e as BeforeInstallPromptEvent;
-    notify();
-  });
-  window.addEventListener("appinstalled", () => {
-    deferred = null;
-    installedNow = true;
-    notify();
-  });
+// Lembra, entre visitas, que o app ja foi instalado NESTE navegador. E preciso
+// porque "display-mode: standalone" so e verdade quando a pagina e aberta PELO
+// app instalado; numa aba comum do navegador nao da pra saber que ja instalou
+// sem guardar esse sinal. (PWA e aba compartilham o mesmo localStorage.)
+const INSTALLED_KEY = "sp_app_installed";
+function wasInstalled(): boolean {
+  try {
+    return localStorage.getItem(INSTALLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function markInstalled() {
+  installedNow = true;
+  try {
+    localStorage.setItem(INSTALLED_KEY, "1");
+  } catch {
+    /* sem localStorage: ignora */
+  }
+  notify();
 }
 
 // ja esta rodando como app instalado (aberto pelo icone da tela inicial)?
@@ -38,6 +46,35 @@ export function isStandalone(): boolean {
     // Safari do iPhone
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   );
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    // impede o mini-aviso automatico de "sumir" o evento: guardamos para o botao
+    e.preventDefault();
+    deferred = e as BeforeInstallPromptEvent;
+    notify();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferred = null;
+    markInstalled();
+  });
+  // aberto AGORA como app instalado → guarda para as proximas visitas na aba
+  if (isStandalone()) markInstalled();
+  // Android/Chrome: confirma a instalacao mesmo numa aba comum, quando suportado
+  const nav = navigator as Navigator & {
+    getInstalledRelatedApps?: () => Promise<unknown[]>;
+  };
+  if (typeof nav.getInstalledRelatedApps === "function") {
+    nav
+      .getInstalledRelatedApps()
+      .then((apps) => {
+        if (apps && apps.length > 0) markInstalled();
+      })
+      .catch(() => {
+        /* nao suportado / sem permissao: ignora */
+      });
+  }
 }
 
 // iPhone/iPad: nao existe instalacao por codigo, so pelo menu Compartilhar
@@ -76,13 +113,14 @@ export function usePwaInstall() {
     const { outcome } = await ev.userChoice;
     // o evento so pode ser usado uma vez
     deferred = null;
+    if (outcome === "accepted") markInstalled();
     notify();
     return outcome;
   };
 
   return {
     canInstall: !!deferred, // botao nativo disponivel (Android/Chrome/Edge)
-    installed: installedNow || isStandalone(),
+    installed: installedNow || isStandalone() || wasInstalled(),
     ios: isIOS(),
     mobile: isMobile(),
     install,
