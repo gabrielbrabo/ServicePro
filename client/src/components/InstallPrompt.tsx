@@ -9,7 +9,7 @@ import { usePwaInstall } from "../lib/pwa";
 const DISMISS_KEY = "sp_install_prompt_dismissed";
 
 export function InstallPrompt() {
-  const { canInstall, installed, mobile, install } = usePwaInstall();
+  const { canInstall, installed, install } = usePwaInstall();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
@@ -19,11 +19,11 @@ export function InstallPrompt() {
     if (installed) return; // já instalado → nunca mostra
     if (localStorage.getItem(DISMISS_KEY)) return; // já dispensou
     if (location.pathname.startsWith("/app")) return; // já é a página de instalar
-    // aparece sempre que NÃO estiver instalado (não depende do prompt nativo ter
-    // disparado — o botão Instalar usa o prompt se existir, senão vai pra /app)
+    // mostra ao entrar no sistema (PC ou celular) se ainda não instalou/dispensou.
+    // Se não houver prompt nativo, o botão leva ao passo a passo em /app.
     const t = setTimeout(() => setOpen(true), 1200); // deixa a tela carregar
     return () => clearTimeout(t);
-  }, [installed, canInstall, mobile, location.pathname]);
+  }, [installed, canInstall, location.pathname]);
 
   if (!open) return null;
 
@@ -50,14 +50,8 @@ export function InstallPrompt() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 sm:items-center"
-      onClick={dismiss}
-    >
-      <div
-        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-center gap-3">
           <img
             src="/icon-192.png"
