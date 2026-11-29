@@ -2,11 +2,30 @@ import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { usePwaInstall } from "../lib/pwa";
 
-// Popup de instalação do app (PWA). Aparece ao entrar no sistema SE o app ainda
-// não estiver instalado e o usuário não tiver dispensado antes. Pergunta:
-// instalar ou continuar na web. Em Android/Chrome o botão instala direto; em
-// iPhone/sem prompt nativo, manda para /app (passo a passo).
-const DISMISS_KEY = "sp_install_prompt_dismissed";
+// Popup de instalação do app (PWA). Aparece ao entrar no sistema se o app ainda
+// não estiver instalado. Depois de aparecer (ou ser dispensado) entra em
+// "soneca" por 7 dias — não reaparece a cada visita. Em Android/Chrome o botão
+// instala direto; em iPhone/sem prompt nativo, manda para /app (passo a passo).
+const SNOOZE_KEY = "sp_install_prompt_until";
+const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
+const SNOOZE_LONG_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias (após decidir instalar)
+
+function isSnoozed(): boolean {
+  try {
+    const v = localStorage.getItem(SNOOZE_KEY);
+    return !!v && Date.now() < Number(v);
+  } catch {
+    return false;
+  }
+}
+
+function snooze(ms: number = SNOOZE_MS) {
+  try {
+    localStorage.setItem(SNOOZE_KEY, String(Date.now() + ms));
+  } catch {
+    /* sem localStorage: ignora */
+  }
+}
 
 export function InstallPrompt() {
   const { canInstall, installed, install } = usePwaInstall();
@@ -17,33 +36,31 @@ export function InstallPrompt() {
 
   useEffect(() => {
     if (installed) return; // já instalado → nunca mostra
-    if (localStorage.getItem(DISMISS_KEY)) return; // já dispensou
+    if (isSnoozed()) return; // apareceu/dispensou há pouco → espera a soneca
     if (location.pathname.startsWith("/app")) return; // já é a página de instalar
-    // mostra ao entrar no sistema (PC ou celular) se ainda não instalou/dispensou.
-    // Se não houver prompt nativo, o botão leva ao passo a passo em /app.
-    const t = setTimeout(() => setOpen(true), 1200); // deixa a tela carregar
+    const t = setTimeout(() => {
+      setOpen(true);
+      snooze(); // só reaparece após 7 dias, não importa como o usuário fechar
+    }, 1200); // deixa a tela carregar
     return () => clearTimeout(t);
   }, [installed, canInstall, location.pathname]);
 
   if (!open) return null;
 
-  const dismiss = () => {
-    localStorage.setItem(DISMISS_KEY, "1");
-    setOpen(false);
-  };
+  // "Continuar na web": só fecha. A soneca de 7 dias já foi marcada ao abrir.
+  const close = () => setOpen(false);
 
   const onInstall = async () => {
     if (canInstall) {
       setBusy(true);
       const r = await install();
       setBusy(false);
-      // aceito ou recusado no prompt nativo: fecha e não insiste de novo
-      localStorage.setItem(DISMISS_KEY, "1");
+      snooze(SNOOZE_LONG_MS); // decidiu instalar → não insiste por 30 dias
       setOpen(false);
       if (r === "unavailable") navigate("/app");
     } else {
       // iPhone / sem prompt nativo: leva ao passo a passo
-      localStorage.setItem(DISMISS_KEY, "1");
+      snooze(SNOOZE_LONG_MS);
       setOpen(false);
       navigate("/app");
     }
@@ -75,7 +92,7 @@ export function InstallPrompt() {
             {busy ? "Instalando…" : "📲 Instalar app"}
           </button>
           <button
-            onClick={dismiss}
+            onClick={close}
             className="h-11 rounded-xl border border-ink/15 font-medium text-ink/70 transition hover:bg-sand"
           >
             Continuar na web
