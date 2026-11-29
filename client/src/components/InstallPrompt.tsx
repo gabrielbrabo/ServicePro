@@ -5,7 +5,7 @@ import { usePwaInstall } from "../lib/pwa";
 // Popup de instalação do app (PWA). Aparece TODA vez que o usuário entra/volta
 // ao sistema enquanto o app não estiver instalado — inclusive quando o celular
 // ou navegador restaura a página da memória (bfcache), em que não há recarga.
-// Nada fica salvo: não existe "dispensar para sempre".
+// Nada fica salvo: não existe "dispensar para sempre". Clicar fora fecha.
 export function InstallPrompt() {
   const { canInstall, installed, install } = usePwaInstall();
   const navigate = useNavigate();
@@ -13,7 +13,7 @@ export function InstallPrompt() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const onApp = location.pathname.startsWith("/app");
-  // guarda o valor mais recente de "pode mostrar?" para os listeners usarem
+  // valor mais recente de "pode mostrar?" para os listeners usarem
   const canShow = useRef(true);
   canShow.current = !installed && !onApp;
 
@@ -45,7 +45,7 @@ export function InstallPrompt() {
 
   if (!open) return null;
 
-  // "Continuar na web": fecha agora. Ao sair e voltar, aparece de novo.
+  // Fecha agora (clicar fora ou "Continuar na web"). Ao sair e voltar, reaparece.
   const close = () => setOpen(false);
 
   const onInstall = async () => {
@@ -63,8 +63,14 @@ export function InstallPrompt() {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+      onClick={close}
+    >
+      <div
+        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center gap-3">
           <img
             src="/icon-192.png"
