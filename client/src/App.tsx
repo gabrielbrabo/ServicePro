@@ -35,6 +35,7 @@ import { AffiliateLoginPage } from "./pages/AffiliateLoginPage";
 import { AffiliateDashboardPage } from "./pages/AffiliateDashboardPage";
 import { AppInstallPage } from "./pages/AppInstallPage";
 import { CinemaPage } from "./pages/CinemaPage";
+import { InstallPrompt } from "./components/InstallPrompt";
 
 // Para onde mandar um usuario logado: se tem estabelecimento (dono OU
 // funcionario) vai para o painel; senao (cliente) vai para a busca.
@@ -98,6 +99,8 @@ export default function App() {
         <NotificationProvider>
           <BrowserRouter>
             <RefCapture />
+            {/* popup de instalar o app (PWA) — aparece se nao estiver instalado */}
+            <InstallPrompt />
             <Routes>
               <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
               <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />

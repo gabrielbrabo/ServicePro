@@ -19,8 +19,8 @@ export function InstallPrompt() {
     if (installed) return; // já instalado → nunca mostra
     if (localStorage.getItem(DISMISS_KEY)) return; // já dispensou
     if (location.pathname.startsWith("/app")) return; // já é a página de instalar
-    // só mostra quando dá pra instalar: nativo (Android/Chrome/Edge) ou mobile
-    if (!canInstall && !mobile) return;
+    // aparece sempre que NÃO estiver instalado (não depende do prompt nativo ter
+    // disparado — o botão Instalar usa o prompt se existir, senão vai pra /app)
     const t = setTimeout(() => setOpen(true), 1200); // deixa a tela carregar
     return () => clearTimeout(t);
   }, [installed, canInstall, mobile, location.pathname]);
