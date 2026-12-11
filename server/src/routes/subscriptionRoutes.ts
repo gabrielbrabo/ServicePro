@@ -10,6 +10,7 @@ import {
   getSubscriptionPixCode,
   getSeats,
   buySeat,
+  upgradeToTeam,
   getGallery,
   buyGallery,
   paymentsWebhook,
@@ -31,6 +32,8 @@ router.get("/:establishmentId/pix", protect, getSubscriptionPixCode);
 // assentos de funcionario (dono)
 router.get("/:establishmentId/seats", protect, getSeats);
 router.post("/:establishmentId/seats", protect, buySeat);
+// upgrade do plano solo para o plano de equipe (dono)
+router.post("/:establishmentId/upgrade", protect, upgradeToTeam);
 // espaco de galeria (dono)
 router.get("/:establishmentId/gallery", protect, getGallery);
 router.post("/:establishmentId/gallery", protect, buyGallery);

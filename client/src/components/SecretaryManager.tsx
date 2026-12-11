@@ -4,6 +4,8 @@ import {
   SecretaryMember,
   SecretaryPending,
 } from "../api/secretary";
+import { subscriptionApi, SeatStatus } from "../api/subscription";
+import { UpgradePlanModal } from "./UpgradePlanModal";
 
 // Gestao de secretarias/atendentes (dono). Uma secretaria organiza a agenda de
 // todos (ver/criar/remarcar/cancelar) e fala com clientes, sem prestar servico
@@ -24,6 +26,9 @@ export function SecretaryManager({
     null
   );
   const [copied, setCopied] = useState(false);
+  // plano solo: convidar secretaria exige upgrade de plano
+  const [seat, setSeat] = useState<SeatStatus | null>(null);
+  const [upgrading, setUpgrading] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -56,10 +61,25 @@ export function SecretaryManager({
       setEmail("");
       load();
     } catch (e: unknown) {
-      const msg =
-        (e as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || "Não foi possível enviar o convite.";
-      setError(msg);
+      const resp = (
+        e as {
+          response?: {
+            status?: number;
+            data?: { message?: string; needUpgrade?: boolean };
+          };
+        }
+      )?.response;
+      // plano solo: abre o upgrade em vez de so mostrar o erro
+      if (resp?.status === 403 && resp?.data?.needUpgrade) {
+        try {
+          setSeat(await subscriptionApi.seats(establishmentId));
+          setUpgrading(true);
+        } catch {
+          setError(resp?.data?.message || "Faça o upgrade do plano.");
+        }
+      } else {
+        setError(resp?.data?.message || "Não foi possível enviar o convite.");
+      }
     } finally {
       setSending(false);
     }
@@ -205,6 +225,15 @@ export function SecretaryManager({
           </>
         )}
       </div>
+
+      {upgrading && seat && (
+        <UpgradePlanModal
+          establishmentId={establishmentId}
+          seat={seat}
+          onClose={() => setUpgrading(false)}
+          onDone={load}
+        />
+      )}
     </div>
   );
 }

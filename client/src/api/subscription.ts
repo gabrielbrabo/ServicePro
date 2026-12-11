@@ -20,6 +20,8 @@ export interface Subscription {
   planId: string;
   billingCycle: "mensal" | "anual";
   priceCents: number;
+  // plano solo (so o dono): preco menor, 0 funcionarios
+  solo?: boolean;
   status: SubscriptionStatus;
   provider: string;
   currentPeriodEnd: string | null;
@@ -40,6 +42,8 @@ export interface Subscription {
 export interface SubscribePayload {
   planId: string;
   billingCycle: "mensal" | "anual";
+  // plano solo (so o dono): preco menor; para ter equipe faz upgrade depois
+  solo?: boolean;
   method: "pix" | "boleto" | "cartao";
   cpfCnpj?: string;
   phone?: string;
@@ -73,8 +77,21 @@ export interface SeatStatus {
   billingCycle: "mensal" | "anual";
   nextSeatPriceCents: number;
   nextSeatChargeNowCents: number;
+  // plano solo: nao da pra comprar assento; o caminho e o upgrade
+  solo: boolean;
+  upgradeChargeNowCents: number; // diferenca a pagar agora no upgrade
+  upgradePending: boolean; // upgrade por PIX aguardando confirmacao
   pending: boolean;
   hasSubscription: boolean;
+}
+
+export interface UpgradeResult {
+  granted: boolean;
+  alreadyTeam?: boolean;
+  paymentId?: string;
+  pixQrImage?: string | null;
+  pixCopiaECola?: string | null;
+  chargeNowCents?: number;
 }
 
 export interface BuySeatPayload {
@@ -129,7 +146,16 @@ export interface BuyGalleryResult {
 const base = "/subscriptions";
 
 export const subscriptionApi = {
-  plans: () => api.get<{ plans: Plan[] }>(`${base}/plans`).then((r) => r.data.plans),
+  plans: () =>
+    api
+      .get<{ plans: Plan[]; soloMonthlyCents: number }>(`${base}/plans`)
+      .then((r) => r.data.plans),
+
+  // catalogo + preco do plano solo (so o dono), para a tela de assinatura
+  plansInfo: () =>
+    api
+      .get<{ plans: Plan[]; soloMonthlyCents: number }>(`${base}/plans`)
+      .then((r) => r.data),
 
   get: (establishmentId: string) =>
     api
@@ -199,6 +225,12 @@ export const subscriptionApi = {
   buySeat: (establishmentId: string, payload: BuySeatPayload) =>
     api
       .post<BuySeatResult>(`${base}/${establishmentId}/seats`, payload)
+      .then((r) => r.data),
+
+  // upgrade do plano solo para o de equipe (dono). Cobra a diferenca agora.
+  upgrade: (establishmentId: string, payload: BuySeatPayload) =>
+    api
+      .post<UpgradeResult>(`${base}/${establishmentId}/upgrade`, payload)
       .then((r) => r.data),
 
   // situacao do espaco de galeria (dono)

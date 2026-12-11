@@ -21,7 +21,13 @@ import {
   finalizeServicePaid,
 } from "./bookingController";
 import { getPaymentProvider } from "../services/payments";
-import { PLANS, getPlan, priceForCycle } from "../config/plans";
+import {
+  PLANS,
+  getPlan,
+  priceForCycle,
+  SOLO_MONTHLY_CENTS,
+  upgradeChargeNowCents,
+} from "../config/plans";
 import { paymentsConfigured } from "../config/env";
 import {
   INCLUDED_SEATS,
@@ -105,7 +111,7 @@ export const getStatus = async (
 
 // GET /api/subscriptions/plans  (protegido)
 export const listPlans = async (_req: AuthRequest, res: Response): Promise<void> => {
-  res.json({ plans: Object.values(PLANS) });
+  res.json({ plans: Object.values(PLANS), soloMonthlyCents: SOLO_MONTHLY_CENTS });
 };
 
 // GET /api/subscriptions/:establishmentId  (dono)
@@ -196,6 +202,7 @@ export const subscribe = async (
     const {
       planId,
       billingCycle: cycleRaw,
+      solo,
       method = "pix",
       cardToken,
       cpfCnpj,
@@ -207,6 +214,7 @@ export const subscribe = async (
     } = req.body as {
       couponCode?: string;
       planId?: string;
+      solo?: boolean;
       billingCycle?: "mensal" | "anual";
       method?: "pix" | "cartao" | "boleto";
       cardToken?: string;
@@ -235,7 +243,9 @@ export const subscribe = async (
       return;
     }
     const billingCycle = cycleRaw || est.billingCycle || "mensal";
-    const priceCents = priceForCycle(plan, billingCycle);
+    // plano SOLO (so o dono): preco unico menor; limite de funcionarios = 0
+    const soloPlan = !!solo;
+    const priceCents = priceForCycle(plan, billingCycle, soloPlan);
 
     // impede assinar duas vezes: se ja ha assinatura vigente, bloqueia
     // (se estiver cancelada mas ainda no periodo, o caminho e Reativar)
@@ -418,6 +428,7 @@ export const subscribe = async (
       planId: plan.id,
       billingCycle,
       priceCents,
+      solo: soloPlan,
       // ainda no periodo gratis: continua "trialing"; a 1a cobranca vence no
       // fim do periodo (webhook de pagamento -> active)
       status: trialEndsAt ? "trialing" : result.status,
@@ -625,7 +636,9 @@ export const refreshStatus = async (
 // de galeria. Recalculado do zero a partir dos campos da assinatura (idempotente).
 function subscriptionRecurringValueCents(sub: ISubscription): number {
   const plan = getPlan(sub.planId);
-  const full = plan ? priceForCycle(plan, sub.billingCycle) : sub.priceCents;
+  const full = plan
+    ? priceForCycle(plan, sub.billingCycle, sub.solo)
+    : sub.priceCents;
   // desconto de cupom ainda valendo
   const base = effectivePlanCents(sub, full);
   return (
@@ -672,6 +685,23 @@ async function grantSeat(
   sub.seatPendingExtra = 0;
   await sub.save();
   await pushRecurringValue(sub);
+}
+
+// Sobe do plano SOLO para o de equipe: desliga o solo, grava o preco cheio do
+// plano e atualiza o valor recorrente no gateway. Idempotente (se ja saiu do
+// solo, so limpa a pendencia). A partir daqui os 5 assentos do plano valem.
+async function grantUpgrade(sub: ISubscription): Promise<void> {
+  if (!sub.solo) {
+    sub.upgradePendingPaymentId = "";
+    await sub.save();
+    return;
+  }
+  sub.solo = false;
+  const plan = getPlan(sub.planId);
+  if (plan) sub.priceCents = priceForCycle(plan, sub.billingCycle, false);
+  sub.upgradePendingPaymentId = "";
+  await sub.save();
+  await pushRecurringValue(sub, true);
 }
 
 // Concede o espaco de galeria pago: sobe extraGallerySlots para o alvo e
@@ -740,16 +770,41 @@ export const getSeats = async (
       }
     }
 
+    // upgrade solo->equipe pendente (PIX)? consulta o gateway; concede se pago
+    let upgradePending = !!sub?.upgradePendingPaymentId;
+    if (sub && sub.upgradePendingPaymentId) {
+      const provider = getPaymentProvider();
+      if (provider.getChargeStatus) {
+        try {
+          const st = await provider.getChargeStatus(sub.upgradePendingPaymentId);
+          if (st.status === "confirmed") {
+            await grantUpgrade(sub);
+            upgradePending = false;
+          } else if (st.status === "canceled") {
+            sub.upgradePendingPaymentId = "";
+            await sub.save();
+            upgradePending = false;
+          }
+        } catch {
+          // sem status agora; mantem pendente
+        }
+      }
+    }
+
+    const solo = !!sub?.solo;
     const currentExtra = sub?.extraSeats || 0;
-    const used = usedSeats(est);
-    const max = maxTeam(currentExtra);
+    const used = usedSeats(est, solo);
+    const max = maxTeam(currentExtra, solo);
+    const plan = getPlan(sub?.planId);
 
     res.json({
       used,
-      includedSeats: INCLUDED_SEATS,
+      includedSeats: solo ? 0 : INCLUDED_SEATS,
       extraSeats: currentExtra,
       max,
-      canAdd: used < max,
+      // no solo nao da pra adicionar assento: o caminho e o upgrade de plano
+      canAdd: !solo && used < max,
+      solo,
       billingCycle: cycle,
       // preco do proximo assento por ciclo e o valor a cobrar agora
       nextSeatPriceCents: nextSeatCycleCents(currentExtra, cycle),
@@ -758,6 +813,12 @@ export const getSeats = async (
         cycle,
         sub?.currentPeriodEnd || null
       ),
+      // upgrade do solo para o plano de equipe: quanto custa agora (a diferenca)
+      upgradeChargeNowCents:
+        solo && plan
+          ? upgradeChargeNowCents(plan, cycle, sub?.currentPeriodEnd || null)
+          : 0,
+      upgradePending,
       pending,
       hasSubscription: !!sub,
     });
@@ -794,6 +855,16 @@ export const buySeat = async (
     if (!sub || (sub.status !== "active" && sub.status !== "trialing")) {
       res.status(400).json({
         message: "Tenha uma assinatura ativa para comprar assentos.",
+      });
+      return;
+    }
+
+    // plano SOLO nao compra assento: o caminho e o upgrade para o plano de equipe
+    if (sub.solo) {
+      res.status(400).json({
+        message:
+          "Seu plano é o Solo (só o dono). Faça o upgrade para o plano de equipe para ter funcionários.",
+        needUpgrade: true,
       });
       return;
     }
@@ -889,6 +960,148 @@ export const buySeat = async (
   } catch (err) {
     console.error("buySeat:", err);
     res.status(500).json({ message: "Erro ao comprar assento" });
+  }
+};
+
+// POST /api/subscriptions/:establishmentId/upgrade  (dono)
+// Sobe do plano SOLO para o plano de equipe. Cobra AGORA a diferenca na conta
+// da PLATAFORMA (sem split):
+//  - cartao: confirma na hora e ja faz o upgrade
+//  - pix: devolve QR; faz o upgrade quando o pagamento constar
+// Depois do upgrade, os 5 assentos do plano valem e da pra adicionar equipe.
+// body: { method: "pix"|"cartao", cpfCnpj?, card?, holderInfo? }
+export const upgradeToTeam = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const { est, owned } = await loadOwned(
+      req.params.establishmentId,
+      req.userId
+    );
+    if (!est) {
+      res.status(404).json({ message: "Estabelecimento nao encontrado" });
+      return;
+    }
+    if (!owned) {
+      res.status(403).json({ message: "Apenas o dono pode fazer upgrade" });
+      return;
+    }
+
+    const sub = await Subscription.findOne({ establishment: est._id });
+    if (!sub || (sub.status !== "active" && sub.status !== "trialing")) {
+      res.status(400).json({
+        message: "Tenha uma assinatura ativa para fazer o upgrade.",
+      });
+      return;
+    }
+    // ja esta no plano de equipe: nada a cobrar
+    if (!sub.solo) {
+      res.json({ granted: true, alreadyTeam: true });
+      return;
+    }
+
+    const plan = getPlan(sub.planId);
+    if (!plan) {
+      res.status(400).json({ message: "Plano invalido" });
+      return;
+    }
+
+    const chargeNow = upgradeChargeNowCents(
+      plan,
+      sub.billingCycle,
+      sub.currentPeriodEnd || null
+    );
+
+    // diferenca zero (ex.: plano sem custo / cupom cobrindo): sobe direto
+    if (chargeNow <= 0) {
+      await grantUpgrade(sub);
+      res.json({ granted: true, extraSeats: sub.extraSeats });
+      return;
+    }
+
+    const provider = getPaymentProvider();
+    if (!provider.createCharge) {
+      res.status(400).json({ message: "Pagamentos indisponiveis." });
+      return;
+    }
+
+    const {
+      method = "pix",
+      cpfCnpj,
+      card,
+      holderInfo,
+    } = req.body as {
+      method?: "pix" | "cartao";
+      cpfCnpj?: string;
+      card?: {
+        holderName: string;
+        number: string;
+        expiryMonth: string;
+        expiryYear: string;
+        ccv: string;
+      };
+      holderInfo?: { postalCode: string; addressNumber: string; phone: string };
+    };
+
+    if (method === "cartao" && (!card || !holderInfo)) {
+      res.status(400).json({ message: "Dados do cartão incompletos" });
+      return;
+    }
+
+    const owner = await User.findById(est.owner).select("name email");
+    if (!owner) {
+      res.status(400).json({ message: "Dono nao encontrado" });
+      return;
+    }
+
+    const charge = await provider.createCharge({
+      billingType: method,
+      customerName: owner.name,
+      customerEmail: owner.email,
+      customerCpfCnpj: cpfCnpj || "",
+      valueCents: chargeNow,
+      description: `ServiçosPro — upgrade para o plano de equipe (${est.name})`,
+      externalReference: `upgrade:${est._id.toString()}`,
+      splitWalletId: "",
+      platform: true, // receita da empresa: sem split, na conta principal
+      card,
+      holderInfo:
+        method === "cartao" && card && holderInfo
+          ? {
+              name: owner.name,
+              email: owner.email,
+              cpfCnpj: cpfCnpj || "",
+              postalCode: holderInfo.postalCode,
+              addressNumber: holderInfo.addressNumber,
+              phone: holderInfo.phone,
+            }
+          : undefined,
+      remoteIp: req.ip,
+    });
+
+    // guarda a pendencia (o webhook/poll faz o upgrade quando confirmar)
+    sub.upgradePendingPaymentId = charge.paymentId;
+    await sub.save();
+
+    // cartao confirmado na hora -> sobe ja
+    if (charge.status === "confirmed") {
+      await grantUpgrade(sub);
+      res.json({ granted: true });
+      return;
+    }
+
+    // pix pendente -> devolve o QR para o app exibir
+    res.json({
+      granted: false,
+      paymentId: charge.paymentId,
+      pixQrImage: charge.pixQrImage ?? null,
+      pixCopiaECola: charge.pixCopiaECola ?? null,
+      chargeNowCents: chargeNow,
+    });
+  } catch (err) {
+    console.error("upgradeToTeam:", err);
+    res.status(500).json({ message: "Erro ao fazer upgrade" });
   }
 };
 
@@ -1331,6 +1544,18 @@ export const paymentsWebhook = async (
         const seatSub = await Subscription.findOne({ establishment: id });
         if (seatSub && seatSub.seatPendingExtra) {
           await grantSeat(seatSub, seatSub.seatPendingExtra);
+        }
+      }
+      res.json({ ok: true });
+      return;
+    }
+    // "upgrade:<estId>" = upgrade do plano SOLO para o de equipe (plataforma)
+    if (ref.startsWith("upgrade:")) {
+      if (event.type === "payment_confirmed") {
+        const id = ref.slice("upgrade:".length);
+        const upSub = await Subscription.findOne({ establishment: id });
+        if (upSub && upSub.solo) {
+          await grantUpgrade(upSub);
         }
       }
       res.json({ ok: true });

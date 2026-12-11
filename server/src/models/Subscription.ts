@@ -17,6 +17,12 @@ export interface ISubscription extends Document {
   planId: string;
   billingCycle: "mensal" | "anual";
   priceCents: number;
+  // plano SOLO: estabelecimento so com o dono (sem equipe nem secretaria). Preco
+  // menor e limite de funcionarios = 0. Para ter funcionarios, faz upgrade
+  // (paga a diferenca) e isto vira false, liberando os 5 assentos do plano cheio.
+  solo: boolean;
+  // upgrade solo->equipe pendente (PIX): cobranca da diferenca a confirmar
+  upgradePendingPaymentId: string;
   // assentos de funcionario pagos alem dos 5 incluidos no plano
   extraSeats: number;
   // compra de assento pendente (PIX): cobranca a confirmar e alvo de assentos
@@ -72,6 +78,8 @@ const subscriptionSchema = new Schema<ISubscription>(
       default: "mensal",
     },
     priceCents: { type: Number, required: true, min: 0 },
+    solo: { type: Boolean, default: false },
+    upgradePendingPaymentId: { type: String, default: "" },
     extraSeats: { type: Number, default: 0, min: 0 },
     seatPendingPaymentId: { type: String, default: "" },
     seatPendingExtra: { type: Number, default: 0, min: 0 },

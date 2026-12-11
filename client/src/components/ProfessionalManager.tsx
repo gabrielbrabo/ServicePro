@@ -8,6 +8,7 @@ import { computeProsWithoutService } from "../lib/coverage";
 import { QrShareModal } from "./QrShareModal";
 import { AgendaShareModal } from "./AgendaShareModal";
 import { SeatPurchaseModal } from "./SeatPurchaseModal";
+import { UpgradePlanModal } from "./UpgradePlanModal";
 
 export function ProfessionalManager({
   establishmentId,
@@ -37,6 +38,8 @@ export function ProfessionalManager({
   // assentos de funcionario (trava 5 + pagos)
   const [seat, setSeat] = useState<SeatStatus | null>(null);
   const [buyingSeat, setBuyingSeat] = useState(false);
+  // plano solo: em vez de comprar assento, o caminho e o upgrade de plano
+  const [upgrading, setUpgrading] = useState(false);
 
   // modal de convite
   const [inviting, setInviting] = useState<Professional | null>(null);
@@ -97,9 +100,10 @@ export function ProfessionalManager({
       setError("Informe o nome do profissional.");
       return;
     }
-    // trava de assentos: equipe cheia -> abre a compra de assento
+    // trava de assentos: equipe cheia -> compra de assento; no solo -> upgrade
     if (seat && !seat.canAdd) {
-      setBuyingSeat(true);
+      if (seat.solo) setUpgrading(true);
+      else setBuyingSeat(true);
       return;
     }
     setSaving(true);
@@ -115,10 +119,18 @@ export function ProfessionalManager({
       loadSeats();
     } catch (e: unknown) {
       const resp = (
-        e as { response?: { status?: number; data?: { needSeat?: boolean } } }
+        e as {
+          response?: {
+            status?: number;
+            data?: { needSeat?: boolean; needUpgrade?: boolean };
+          };
+        }
       )?.response;
-      // backend barrou por limite -> abre a compra de assento
-      if (resp?.status === 403 && resp?.data?.needSeat) {
+      // backend barrou por limite -> assento; no plano solo -> upgrade de plano
+      if (resp?.status === 403 && resp?.data?.needUpgrade) {
+        loadSeats();
+        setUpgrading(true);
+      } else if (resp?.status === 403 && resp?.data?.needSeat) {
         loadSeats();
         setBuyingSeat(true);
       } else {
@@ -143,10 +155,18 @@ export function ProfessionalManager({
     } catch (e: unknown) {
       setPros(prev);
       const resp = (
-        e as { response?: { status?: number; data?: { needSeat?: boolean } } }
+        e as {
+          response?: {
+            status?: number;
+            data?: { needSeat?: boolean; needUpgrade?: boolean };
+          };
+        }
       )?.response;
-      // reativar alem do limite -> abre a compra de assento
-      if (resp?.status === 403 && resp?.data?.needSeat) {
+      // reativar alem do limite -> assento; no plano solo -> upgrade de plano
+      if (resp?.status === 403 && resp?.data?.needUpgrade) {
+        loadSeats();
+        setUpgrading(true);
+      } else if (resp?.status === 403 && resp?.data?.needSeat) {
         loadSeats();
         setBuyingSeat(true);
       } else {
@@ -243,7 +263,21 @@ export function ProfessionalManager({
         </div>
 
         {/* uso de assentos: X de LIMITE (5 incluidos + pagos) */}
-        {seat && (
+        {seat && seat.solo ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/10 bg-white px-3 py-2 text-sm">
+            <span className="text-ink/70">
+              Plano <span className="font-semibold text-ink">Solo</span> — só
+              você. Para ter funcionários, faça o upgrade.
+            </span>
+            <button
+              type="button"
+              onClick={() => setUpgrading(true)}
+              className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-amber-500"
+            >
+              Fazer upgrade
+            </button>
+          </div>
+        ) : seat ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink/10 bg-white px-3 py-2 text-sm">
             <span className="text-ink/70">
               Equipe:{" "}
@@ -265,12 +299,13 @@ export function ProfessionalManager({
               </button>
             )}
           </div>
-        )}
+        ) : null}
 
         {seat && !seat.canAdd && (
           <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-xs font-medium text-amber-700">
-            Você atingiu o limite de funcionários do seu plano. Adicione um
-            assento para cadastrar mais.
+            {seat.solo
+              ? "Seu plano é o Solo (só você). Faça o upgrade para o plano de equipe para cadastrar funcionários."
+              : "Você atingiu o limite de funcionários do seu plano. Adicione um assento para cadastrar mais."}
           </p>
         )}
 
@@ -284,9 +319,11 @@ export function ProfessionalManager({
         >
           {saving
             ? "Adicionando..."
-            : seat && !seat.canAdd
-              ? "Adicionar assento e cadastrar"
-              : "Adicionar profissional"}
+            : seat && seat.solo
+              ? "Fazer upgrade e cadastrar"
+              : seat && !seat.canAdd
+                ? "Adicionar assento e cadastrar"
+                : "Adicionar profissional"}
         </button>
       </div>
 
@@ -404,6 +441,14 @@ export function ProfessionalManager({
         )}
       </div>
 
+      {upgrading && seat && (
+        <UpgradePlanModal
+          establishmentId={establishmentId}
+          seat={seat}
+          onClose={() => setUpgrading(false)}
+          onDone={loadSeats}
+        />
+      )}
       {buyingSeat && seat && (
         <SeatPurchaseModal
           establishmentId={establishmentId}

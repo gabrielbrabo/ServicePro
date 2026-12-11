@@ -30,15 +30,20 @@ export function secretaryCount(est: { members?: MemberLike[] }): number {
 // SECRETARY_FREE: quantas secretarias nao ocupam assento (1a gratis)
 export const SECRETARY_FREE = 1;
 
-// assentos consumidos = profissionais + secretarias que passam da cota gratis
-export function usedSeats(est: {
-  owner: Types.ObjectId;
-  professionals: ProfLike[];
-  members?: MemberLike[];
-}): number {
+// assentos consumidos = profissionais + secretarias que passam da cota gratis.
+// No plano SOLO a secretaria NAO e gratis (cota = 0): qualquer funcionario conta.
+export function usedSeats(
+  est: {
+    owner: Types.ObjectId;
+    professionals: ProfLike[];
+    members?: MemberLike[];
+  },
+  solo = false
+): number {
+  const freeSecretaries = solo ? 0 : SECRETARY_FREE;
   const billedSecretaries = Math.max(
     0,
-    secretaryCount(est) - SECRETARY_FREE
+    secretaryCount(est) - freeSecretaries
   );
   return teamCount(est) + billedSecretaries;
 }
@@ -53,7 +58,22 @@ export async function paidExtraSeats(
   return sub?.extraSeats || 0;
 }
 
-// limite total de equipe = incluidos + assentos pagos
-export function maxTeam(extraSeats: number): number {
-  return INCLUDED_SEATS + (extraSeats || 0);
+// estado do plano p/ as travas: assentos pagos + se e plano SOLO
+export async function seatPlanState(
+  establishmentId: Types.ObjectId | string
+): Promise<{ extra: number; solo: boolean }> {
+  const sub = await Subscription.findOne({
+    establishment: establishmentId,
+  }).select("extraSeats solo");
+  return { extra: sub?.extraSeats || 0, solo: !!sub?.solo };
+}
+
+// limite total de equipe = incluidos + assentos pagos. No SOLO, 0 (so o dono).
+export function maxTeam(extraSeats: number, solo = false): number {
+  return (solo ? 0 : INCLUDED_SEATS) + (extraSeats || 0);
+}
+
+// cota gratis de secretaria conforme o plano (SOLO nao tem secretaria gratis)
+export function freeSecretaries(solo = false): number {
+  return solo ? 0 : SECRETARY_FREE;
 }

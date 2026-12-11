@@ -36,12 +36,48 @@ export const PLANS: Record<string, Plan> = Object.fromEntries(
 
 export const DEFAULT_PLAN_ID = "beleza";
 
+// Plano SOLO: estabelecimento com SÓ o dono (sem outros funcionários nem
+// secretária). Preço único mensal, mais barato que o plano de equipe. Para ter
+// qualquer funcionário, o dono faz upgrade para o plano cheio pagando a
+// diferença (nextSeatChargeNow do upgrade). Ciclo anual = 10x o mensal.
+export const SOLO_MONTHLY_CENTS = 3999;
+
 export function getPlan(id?: string | null): Plan | null {
   if (!id) return null;
   return PLANS[id] ?? null;
 }
 
+// preço base MENSAL (centavos) conforme o modo (solo = preço único; senão plano)
+export function planMonthlyCents(plan: Plan, solo = false): number {
+  return solo ? SOLO_MONTHLY_CENTS : plan.monthlyCents;
+}
+
 // preço final em centavos conforme o ciclo. anual = 10x o mensal (2 meses grátis)
-export function priceForCycle(plan: Plan, cycle: "mensal" | "anual"): number {
-  return cycle === "anual" ? plan.monthlyCents * 10 : plan.monthlyCents;
+export function priceForCycle(
+  plan: Plan,
+  cycle: "mensal" | "anual",
+  solo = false
+): number {
+  const m = planMonthlyCents(plan, solo);
+  return cycle === "anual" ? m * 10 : m;
+}
+
+// valor a cobrar AGORA ao subir do solo para o plano de equipe:
+//  - mensal: a diferença de 1 mês (plano cheio − solo)
+//  - anual: a diferença proporcional aos meses que faltam até a renovação
+//    (mínimo 1), pois na próxima renovação o plano cheio já entra inteiro.
+export function upgradeChargeNowCents(
+  plan: Plan,
+  cycle: "mensal" | "anual",
+  currentPeriodEnd: Date | null
+): number {
+  const diffMonthly = Math.max(0, plan.monthlyCents - SOLO_MONTHLY_CENTS);
+  if (cycle !== "anual") return diffMonthly;
+  let months = 12;
+  if (currentPeriodEnd) {
+    const ms = currentPeriodEnd.getTime() - Date.now();
+    months = Math.ceil(ms / (30 * 24 * 60 * 60 * 1000));
+  }
+  months = Math.min(12, Math.max(1, months));
+  return diffMonthly * months;
 }

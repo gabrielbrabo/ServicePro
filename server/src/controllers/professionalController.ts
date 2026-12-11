@@ -3,7 +3,7 @@ import { Establishment } from "../models/Establishment";
 import { AuthRequest } from "../middleware/auth";
 import { deleteS3ByUrl } from "../config/s3";
 import { ensureOwnerProfessional } from "../utils/ownerProfessional";
-import { usedSeats, paidExtraSeats, maxTeam } from "../utils/seatLimit";
+import { usedSeats, maxTeam, seatPlanState } from "../utils/seatLimit";
 
 // so o dono do estabelecimento gerencia profissionais
 const loadOwnedEstablishment = async (
@@ -86,16 +86,27 @@ export const addProfessional = async (
 
     // trava de assentos: 5 incluidos + assentos pagos. Bloqueia o cadastro
     // alem do limite e sinaliza ao front que e preciso comprar um assento.
-    const extra = await paidExtraSeats(est._id);
-    const max = maxTeam(extra);
-    const used = usedSeats(est);
+    const { extra, solo } = await seatPlanState(est._id);
+    const max = maxTeam(extra, solo);
+    const used = usedSeats(est, solo);
     if (used >= max) {
-      res.status(403).json({
-        message: `Seu plano permite ${max} funcionarios. Adicione um assento para cadastrar mais.`,
-        needSeat: true,
-        used,
-        max,
-      });
+      res.status(403).json(
+        solo
+          ? {
+              message:
+                "Seu plano é o Solo (só o dono). Faça o upgrade para o plano de equipe para cadastrar funcionários.",
+              needUpgrade: true,
+              solo: true,
+              used,
+              max,
+            }
+          : {
+              message: `Seu plano permite ${max} funcionarios. Adicione um assento para cadastrar mais.`,
+              needSeat: true,
+              used,
+              max,
+            }
+      );
       return;
     }
 
@@ -168,16 +179,27 @@ export const updateProfessional = async (
     if (typeof active === "boolean") {
       // reativar um profissional volta a ocupar um assento — respeita a trava
       if (active && !prof.active) {
-        const extra = await paidExtraSeats(est._id);
-        const max = maxTeam(extra);
-        const used = usedSeats(est); // prof ainda inativo, nao esta contado
+        const { extra, solo } = await seatPlanState(est._id);
+        const max = maxTeam(extra, solo);
+        const used = usedSeats(est, solo); // prof ainda inativo, nao esta contado
         if (used >= max) {
-          res.status(403).json({
-            message: `Seu plano permite ${max} funcionarios. Adicione um assento para reativar.`,
-            needSeat: true,
-            used,
-            max,
-          });
+          res.status(403).json(
+            solo
+              ? {
+                  message:
+                    "Seu plano é o Solo (só o dono). Faça o upgrade para o plano de equipe para reativar funcionários.",
+                  needUpgrade: true,
+                  solo: true,
+                  used,
+                  max,
+                }
+              : {
+                  message: `Seu plano permite ${max} funcionarios. Adicione um assento para reativar.`,
+                  needSeat: true,
+                  used,
+                  max,
+                }
+          );
           return;
         }
       }

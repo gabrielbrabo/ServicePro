@@ -4,11 +4,13 @@ import {
   Plan,
   Subscription,
   SubscribePayload,
+  SeatStatus,
 } from "../api/subscription";
 import { useAuth } from "../context/AuthContext";
 import { affiliateApi } from "../api/affiliate";
 import { CouponField } from "./CouponField";
 import { CouponCheck } from "../api/coupon";
+import { UpgradePlanModal } from "./UpgradePlanModal";
 
 const brl = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", {
@@ -211,9 +213,15 @@ export function SubscriptionManager({
 }) {
   const { user } = useAuth();
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [soloCents, setSoloCents] = useState(3999); // preco do plano solo
+  // escolha do plano ao assinar: solo (so o dono) ou equipe (ate 5)
+  const [solo, setSolo] = useState(false);
   const [sub, setSub] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // upgrade solo->equipe (assinatura ja ativa)
+  const [upgradeSeat, setUpgradeSeat] = useState<SeatStatus | null>(null);
+  const [upgrading, setUpgrading] = useState(false);
 
   const [cycle, setCycle] = useState<"mensal" | "anual">(
     establishment.billingCycle || "mensal"
@@ -245,11 +253,12 @@ export function SubscriptionManager({
   const load = useCallback(() => {
     setLoading(true);
     Promise.all([
-      subscriptionApi.plans(),
+      subscriptionApi.plansInfo(),
       subscriptionApi.get(establishment._id),
     ])
       .then(([pl, s]) => {
-        setPlans(pl);
+        setPlans(pl.plans);
+        setSoloCents(pl.soloMonthlyCents);
         setSub(s);
       })
       .catch(() => setError("Não foi possível carregar a assinatura."))
@@ -339,6 +348,17 @@ export function SubscriptionManager({
     }
   };
 
+  // abre o modal de upgrade solo->equipe (busca a diferenca a cobrar)
+  const openUpgrade = async () => {
+    try {
+      const st = await subscriptionApi.seats(establishment._id);
+      setUpgradeSeat(st);
+      setUpgrading(true);
+    } catch {
+      setError("Não foi possível iniciar o upgrade. Tente de novo.");
+    }
+  };
+
   const subscribe = async () => {
     if (!establishment.segment) {
       setError("Área do estabelecimento não definida.");
@@ -388,6 +408,7 @@ export function SubscriptionManager({
       const payload: SubscribePayload = {
         planId: establishment.segment,
         billingCycle: cycle,
+        solo,
         method,
         cpfCnpj: cpfCnpj.trim(),
         email: email.trim(),
@@ -465,6 +486,14 @@ export function SubscriptionManager({
 
   return (
     <div className="space-y-4">
+      {upgrading && upgradeSeat && (
+        <UpgradePlanModal
+          establishmentId={establishment._id}
+          seat={upgradeSeat}
+          onClose={() => setUpgrading(false)}
+          onDone={load}
+        />
+      )}
       <div className="rounded-2xl border border-ink/10 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -552,6 +581,26 @@ export function SubscriptionManager({
               )}
             </div>
             )}
+
+            {/* plano solo: oferta de upgrade para o plano de equipe */}
+            {sub.solo &&
+              sub.providerSubscriptionId &&
+              !sub.cancelAtPeriodEnd && (
+                <div className="rounded-xl border border-teal-500/30 bg-teal-500/5 p-4 text-sm">
+                  <p className="font-semibold text-ink">Plano Solo (só você)</p>
+                  <p className="mt-0.5 text-ink/70">
+                    Quer adicionar funcionários? Faça o upgrade para o plano de
+                    equipe (até 5 inclusos) pagando só a diferença.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openUpgrade}
+                    className="mt-2 rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-600"
+                  >
+                    Fazer upgrade para o plano de equipe
+                  </button>
+                </div>
+              )}
 
             {/* cupom para quem ja assinou (gratis adia a cobranca; desconto
                 vale nas proximas) */}
@@ -705,7 +754,45 @@ export function SubscriptionManager({
             </p>
           )}
 
-          {plan ? (
+          {/* escolha do plano: Solo (so o dono) x Equipe (ate 5 inclusos) */}
+          {plan && (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setSolo(true)}
+                className={`rounded-xl border p-3 text-left transition ${
+                  solo
+                    ? "border-teal-500 bg-teal-500/5"
+                    : "border-ink/15 hover:border-teal-500/50"
+                }`}
+              >
+                <p className="text-sm font-bold text-ink">Solo</p>
+                <p className="text-xs text-ink/60">Só você, sem funcionários</p>
+                <p className="mt-1 font-display text-lg font-bold text-teal-600">
+                  {brl(soloCents)}
+                  <span className="text-xs font-normal text-ink/50">/mês</span>
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSolo(false)}
+                className={`rounded-xl border p-3 text-left transition ${
+                  !solo
+                    ? "border-teal-500 bg-teal-500/5"
+                    : "border-ink/15 hover:border-teal-500/50"
+                }`}
+              >
+                <p className="text-sm font-bold text-ink">Equipe</p>
+                <p className="text-xs text-ink/60">Até 5 funcionários inclusos</p>
+                <p className="mt-1 font-display text-lg font-bold text-teal-600">
+                  {brl(plan.monthlyCents)}
+                  <span className="text-xs font-normal text-ink/50">/mês</span>
+                </p>
+              </button>
+            </div>
+          )}
+
+          {plan && !solo ? (
             <div className="mt-3 rounded-xl bg-sand/50 p-4">
               <p className="font-semibold text-ink">{plan.name}</p>
               {plan.description && (
@@ -736,6 +823,25 @@ export function SubscriptionManager({
                 <p className="mt-2 text-lg font-bold text-teal-600">
                   {brl(priceForCycle(plan, cycle))}
                   <span className="text-xs font-normal text-ink/50">/mês</span>
+                </p>
+              )}
+            </div>
+          ) : plan && solo ? (
+            <div className="mt-3 rounded-xl bg-sand/50 p-4">
+              <p className="font-semibold text-ink">Plano Solo — {plan.name}</p>
+              <p className="mt-0.5 text-xs text-ink/60">
+                Só você. Para ter funcionários depois, é só fazer o upgrade
+                pagando a diferença.
+              </p>
+              <p className="mt-2 text-lg font-bold text-teal-600">
+                {brl(cycle === "anual" ? soloCents * 10 : soloCents)}
+                <span className="text-xs font-normal text-ink/50">
+                  /{cycle === "anual" ? "ano" : "mês"}
+                </span>
+              </p>
+              {cycle === "anual" && (
+                <p className="mt-1 text-xs text-ink/60">
+                  2 meses grátis (paga 10, usa 12).
                 </p>
               )}
             </div>
@@ -773,7 +879,7 @@ export function SubscriptionManager({
           </div>
 
           {/* incentivo ao anual */}
-          {plan && cycle === "mensal" && (
+          {plan && !solo && cycle === "mensal" && (
             <button
               type="button"
               onClick={() => setCycle("anual")}
@@ -792,7 +898,7 @@ export function SubscriptionManager({
             </button>
           )}
 
-          {plan && cycle === "anual" && (
+          {plan && !solo && cycle === "anual" && (
             <ul className="mt-3 space-y-1.5 text-sm text-ink/70">
               <li className="flex items-start gap-2">
                 <span className="text-teal-600">✓</span>

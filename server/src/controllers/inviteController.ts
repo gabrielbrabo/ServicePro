@@ -16,8 +16,8 @@ import {
   usedSeats,
   secretaryCount,
   maxTeam,
-  paidExtraSeats,
-  SECRETARY_FREE,
+  seatPlanState,
+  freeSecretaries,
 } from "../utils/seatLimit";
 
 const INVITE_TTL_DAYS = 7;
@@ -351,17 +351,30 @@ export const inviteSecretary = async (
       return;
     }
 
-    // trava de assento: a 1a secretaria e gratis; da 2a em diante ocupa assento
-    const extra = await paidExtraSeats(est._id);
-    const max = maxTeam(extra);
-    const bills = secretaryCount(est) >= SECRETARY_FREE;
-    if (bills && usedSeats(est) >= max) {
-      res.status(403).json({
-        message: `Seu plano permite ${max} funcionários/assentos. Adicione um assento para incluir outro(a) secretário(a).`,
-        needSeat: true,
-        used: usedSeats(est),
-        max,
-      });
+    // trava de assento: a 1a secretaria e gratis; da 2a em diante ocupa assento.
+    // No plano SOLO nao ha secretaria gratis (so o dono) — qualquer uma exige
+    // upgrade para o plano de equipe.
+    const { extra, solo } = await seatPlanState(est._id);
+    const max = maxTeam(extra, solo);
+    const bills = secretaryCount(est) >= freeSecretaries(solo);
+    if (bills && usedSeats(est, solo) >= max) {
+      res.status(403).json(
+        solo
+          ? {
+              message:
+                "Seu plano é o Solo (só o dono). Faça o upgrade para o plano de equipe para incluir secretário(a).",
+              needUpgrade: true,
+              solo: true,
+              used: usedSeats(est, solo),
+              max,
+            }
+          : {
+              message: `Seu plano permite ${max} funcionários/assentos. Adicione um assento para incluir outro(a) secretário(a).`,
+              needSeat: true,
+              used: usedSeats(est, solo),
+              max,
+            }
+      );
       return;
     }
 
