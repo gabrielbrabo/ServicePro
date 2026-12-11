@@ -1,54 +1,58 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { usePwaInstall } from "../lib/pwa";
 
-// Popup de instalação do app (PWA). Aparece TODA vez que o usuário entra/volta
-// ao sistema enquanto o app não estiver instalado — inclusive quando o celular
-// ou navegador restaura a página da memória (bfcache), em que não há recarga.
-// Nada fica salvo: não existe "dispensar para sempre". Clicar fora fecha.
+// Popup de instalação do app (PWA). Aparece ao entrar no sistema (inclusive ao
+// recarregar) enquanto o app não estiver instalado. Depois que o usuário
+// escolhe ("Instalar app" ou "Continuar na web"), NÃO reaparece nesta sessão —
+// nem ao recarregar nem ao trocar de tela. Volta só numa NOVA sessão (quando
+// fecha e abre o app de novo), pois a dispensa fica em sessionStorage.
+const DISMISS_KEY = "sp_install_dismissed";
+
+function wasDismissed(): boolean {
+  try {
+    return sessionStorage.getItem(DISMISS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function markDismissed() {
+  try {
+    sessionStorage.setItem(DISMISS_KEY, "1");
+  } catch {
+    /* sem sessionStorage: ignora */
+  }
+}
+
 export function InstallPrompt() {
   const { canInstall, installed, install } = usePwaInstall();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const onApp = location.pathname.startsWith("/app");
-  // valor mais recente de "pode mostrar?" para os listeners usarem
-  const canShow = useRef(true);
-  canShow.current = !installed && !onApp;
 
   useEffect(() => {
-    const show = () => {
-      if (canShow.current) setOpen(true);
-    };
-
-    // 1) ao carregar a tela
-    const t = setTimeout(show, 1200);
-
-    // 2) ao voltar pro app: troca de aba, volta do segundo plano, botão voltar,
-    //    restauração da página da memória (bfcache) etc.
-    const onVisible = () => {
-      if (document.visibilityState === "visible") show();
-    };
-    const onPageShow = () => show();
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", onPageShow);
-    window.addEventListener("focus", show);
-
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", onPageShow);
-      window.removeEventListener("focus", show);
-    };
+    if (installed) return; // já instalado → nunca mostra
+    if (wasDismissed()) return; // já dispensou nesta sessão → não repete
+    if (location.pathname.startsWith("/app")) return; // já é a página de instalar
+    const t = setTimeout(() => {
+      if (!wasDismissed()) setOpen(true);
+    }, 1200); // deixa a tela carregar
+    return () => clearTimeout(t);
+    // roda uma vez por carregamento da página; navegar entre telas não repete
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!open) return null;
 
-  // Fecha agora (clicar fora ou "Continuar na web"). Ao sair e voltar, reaparece.
-  const close = () => setOpen(false);
+  // dispensa pela sessão: fecha e não volta até fechar/abrir o app de novo
+  const close = () => {
+    markDismissed();
+    setOpen(false);
+  };
 
   const onInstall = async () => {
+    markDismissed();
     if (canInstall) {
       setBusy(true);
       const r = await install();
