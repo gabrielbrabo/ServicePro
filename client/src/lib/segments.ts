@@ -83,14 +83,14 @@ export const SEGMENTS: Record<SegmentKey, SegmentDef> = {
     label: "Serviços gerais",
     description:
       "Limpeza e diarista, aulas particulares, reformas e construção e outros serviços por agendamento.",
-    priceMonthly: 68.99,
+    priceMonthly: 68.9,
     modules: [...COMMON, "ordem_servico"],
   },
   beleza: {
     key: "beleza",
     label: "Beleza e bem-estar",
     description: "Barbearia, salão de beleza, estética, manicure e pedicure.",
-    priceMonthly: 68.99,
+    priceMonthly: 68.9,
     modules: [
       ...COMMON,
       "produtos",

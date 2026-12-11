@@ -211,7 +211,7 @@ export function EstablishmentForm({
     annualFull > 0 ? Math.round((annualSaved / annualFull) * 100) : 0;
   const money = (n: number) =>
     n.toLocaleString("pt-BR", {
-      minimumFractionDigits: 0,
+      minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
 
@@ -592,7 +592,7 @@ export function EstablishmentForm({
                     <p className="font-semibold text-ink">{s.label}</p>
                     <p className="mt-0.5 text-xs text-ink/50">{s.description}</p>
                     <p className="mt-2 text-sm font-semibold text-teal-600">
-                      R$ {s.priceMonthly}/mês
+                      R$ {money(s.priceMonthly)}/mês
                     </p>
                   </button>
                 );
