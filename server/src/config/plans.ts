@@ -40,7 +40,7 @@ export const DEFAULT_PLAN_ID = "beleza";
 // secretária). Preço único mensal, mais barato que o plano de equipe. Para ter
 // qualquer funcionário, o dono faz upgrade para o plano cheio pagando a
 // diferença (nextSeatChargeNow do upgrade). Ciclo anual = 10x o mensal.
-export const SOLO_MONTHLY_CENTS = 3999;
+export const SOLO_MONTHLY_CENTS = 3890;
 
 export function getPlan(id?: string | null): Plan | null {
   if (!id) return null;

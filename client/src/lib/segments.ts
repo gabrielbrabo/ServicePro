@@ -1,5 +1,9 @@
 // Espelho de server/src/config/segments.ts — MANTER OS DOIS IGUAIS.
 
+// Preço do plano SOLO (só o dono, sem funcionários), em reais.
+// Espelho de SOLO_MONTHLY_CENTS (3890) em server/src/config/plans.ts.
+export const SOLO_MONTHLY = 38.9;
+
 export type SegmentKey = "geral" | "beleza" | "saude";
 
 export type ModuleKey =
@@ -79,14 +83,14 @@ export const SEGMENTS: Record<SegmentKey, SegmentDef> = {
     label: "Serviços gerais",
     description:
       "Limpeza e diarista, aulas particulares, reformas e construção e outros serviços por agendamento.",
-    priceMonthly: 69.99,
+    priceMonthly: 68.99,
     modules: [...COMMON, "ordem_servico"],
   },
   beleza: {
     key: "beleza",
     label: "Beleza e bem-estar",
     description: "Barbearia, salão de beleza, estética, manicure e pedicure.",
-    priceMonthly: 69.99,
+    priceMonthly: 68.99,
     modules: [
       ...COMMON,
       "produtos",

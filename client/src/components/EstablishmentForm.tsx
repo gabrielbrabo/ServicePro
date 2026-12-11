@@ -15,6 +15,7 @@ import {
   UNIFICAR_BELEZA_GERAL,
   UNIFIED_LABEL,
   UNIFIED_DESCRIPTION,
+  SOLO_MONTHLY,
 } from "../lib/segments";
 import { subscriptionApi } from "../api/subscription";
 import { CouponField } from "./CouponField";
@@ -42,6 +43,8 @@ export function EstablishmentForm({
     name: "",
     segment: "beleza" as SegmentKey,
     billingCycle: "mensal" as "mensal" | "anual",
+    // plano SOLO (só o dono, sem funcionários) x equipe (até 5 inclusos)
+    solo: false,
     category: "",
     description: "",
     phone: "",
@@ -195,9 +198,10 @@ export function EstablishmentForm({
     setError("");
   };
 
-  // preço conforme a área e o ciclo
-  const planPrice =
+  // preço conforme a área e o ciclo. No plano solo, preço único (menor).
+  const teamPrice =
     SEGMENT_LIST.find((s) => s.key === form.segment)?.priceMonthly ?? 0;
+  const planPrice = form.solo ? SOLO_MONTHLY : teamPrice;
   const annualPrice = planPrice * 10;
   const annualMonthly = annualPrice / 12;
   // economia do anual: 12 meses cheios - o que paga no anual (2 meses gratis)
@@ -364,6 +368,7 @@ export function EstablishmentForm({
       const res = await subscriptionApi.subscribe(est._id, {
         planId: effectiveSegment(),
         billingCycle: form.billingCycle,
+        solo: form.solo,
         method,
         // cupom de desconto (o de meses grátis já foi tratado acima)
         couponCode: coupon?.type === "discount" ? coupon.code : undefined,
@@ -618,6 +623,55 @@ export function EstablishmentForm({
       {/* ETAPA 3 — PLANO + MÉTODO + DADOS DE COBRANÇA */}
       {step === 3 && (
         <>
+          {/* tipo de plano: Solo (só o dono) x Equipe (até 5 inclusos) */}
+          <div>
+            <span className="mb-1.5 block text-sm font-medium text-ink/70">
+              Tipo de plano
+            </span>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, solo: true }))}
+                className={`rounded-xl border p-4 text-left transition ${
+                  form.solo
+                    ? "border-teal-500 ring-2 ring-teal-500/20"
+                    : "border-ink/15 hover:border-teal-500"
+                }`}
+              >
+                <p className="font-semibold text-ink">Solo</p>
+                <p className="mt-2 text-sm font-semibold text-teal-600">
+                  R$ {money(SOLO_MONTHLY)}/mês
+                </p>
+                <p className="mt-0.5 text-xs text-ink/50">
+                  Só você, sem funcionários
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, solo: false }))}
+                className={`rounded-xl border p-4 text-left transition ${
+                  !form.solo
+                    ? "border-teal-500 ring-2 ring-teal-500/20"
+                    : "border-ink/15 hover:border-teal-500"
+                }`}
+              >
+                <p className="font-semibold text-ink">Equipe</p>
+                <p className="mt-2 text-sm font-semibold text-teal-600">
+                  R$ {money(teamPrice)}/mês
+                </p>
+                <p className="mt-0.5 text-xs text-ink/50">
+                  Até 5 funcionários inclusos
+                </p>
+              </button>
+            </div>
+            {form.solo && (
+              <p className="mt-2 text-xs text-ink/50">
+                Depois dá pra adicionar funcionários: é só fazer o upgrade
+                pagando a diferença.
+              </p>
+            )}
+          </div>
+
           <div>
             <span className="mb-1.5 block text-sm font-medium text-ink/70">
               Plano ({segmentLabel(form.segment)})
